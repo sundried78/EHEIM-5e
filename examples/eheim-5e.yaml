@@ -1,0 +1,122 @@
+# EHEIM professionel 5e 600T (type 2178): replacement firmware for the ESP8266 (ESP-12F) WiFi chip.
+# EXPERIMENTAL. Read ../components/eheim_5e/README.md before flashing anything.
+# Entity IDs in HA follow friendly_name: "Aquarium Filter" gives *.aquarium_filter_*, which the card in card/ expects.
+
+substitutions:
+  # ASSUMPTION: the pump controller (PIC) sits on the ESP8266's hardware UART. Check on the board first.
+  pump_tx_pin: GPIO1
+  pump_rx_pin: GPIO3
+
+# Heater control: needs a temperature probe, see ../components/eheim_5e/heater.yaml
+# Status LED and touch key: ../components/eheim_5e/status_led.yaml (untested, see its header before including it)
+#packages:
+#  heater: !include ../components/eheim_5e/heater.yaml
+#  status_led: !include ../components/eheim_5e/status_led.yaml
+
+esphome:
+  name: eheim-5e
+  friendly_name: Aquarium Filter
+  comment: EHEIM professionel 5e 600T
+
+esp8266:
+  board: esp12e  # 4 MB flash
+
+external_components:
+  # From GitHub; for a local checkout use  source: {type: local, path: ../components}
+  - source: github://sundried78/EHEIM-5e@main
+    components: [eheim_5e]
+
+logger:
+  baud_rate: 0  # UART0 belongs to the pump
+  level: INFO
+
+api:
+  id: api_server
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+  - platform: web_server  # browser upload, also the way back to EHEIM's own image
+
+web_server:
+  port: 80
+  auth:
+    username: admin
+    password: !secret ota_password
+
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: Europe/Berlin
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Safety net inside the filter: if the home WiFi can't be joined for a minute, the filter opens its own network
+  # "Aquarium Filter Fallback" (password = ota_password) at 192.168.4.1, where a new image (or EHEIM's) can be uploaded.
+  ap:
+    ssid: "Aquarium Filter Fallback"
+    password: !secret ota_password
+
+captive_portal:
+
+uart:
+  id: pump_uart
+  tx_pin: ${pump_tx_pin}
+  rx_pin: ${pump_rx_pin}
+  baud_rate: 115200
+
+eheim_5e:
+  id: pump
+  uart_id: pump_uart
+  update_interval: 5s
+  # Modes (Konstant, Bio, Puls, Manuell), their flow rates and times, and the minimum/maximum flow in HA. Switched on in
+  # the filter on 2026-12-18. Commenting these two lines out gives the read-only version (reads, keeps the pump on).
+  controls:
+    time_id: sntp_time
+  low_flow_ratio: 70%
+  low_flow_delay: 10min
+  flow:
+    name: "Durchfluss"
+  flow_target:
+    name: "Soll-Durchfluss"
+  frequency:
+    name: "Pumpenfrequenz"
+  frequency_target:
+    name: "Soll-Pumpenfrequenz"
+  current_raw:
+    name: "Pumpenstrom (Rohwert)"
+  mode_raw:
+    name: "Modus (Rohwert)"
+  run_time:
+    name: "Betriebsstunden"
+  service_remaining:
+    name: "Stunden bis zur Wartung"
+  connected:
+    name: "Pumpensteuerung verbunden"
+  running:
+    name: "Pumpe läuft"
+  low_flow:
+    id: pump_low_flow
+    name: "Durchfluss zu niedrig"
+  error:
+    id: pump_error
+    name: "Fehler"
+  pump_type:
+    name: "Pumpentyp"
+  pump_firmware:
+    name: "Pumpen-Firmware"
+
+button:
+  - platform: restart
+    name: "Restart"
+
+sensor:
+  - platform: wifi_signal
+    name: "Wifi Signal"
+    update_interval: 60s
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s

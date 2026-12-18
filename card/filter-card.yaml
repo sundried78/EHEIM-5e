@@ -1,0 +1,512 @@
+# EHEIM professionel 5e: dashboard card for Home Assistant.
+# Needs (HACS): card-mod (also provides custom:mod-card), Mushroom, mini-graph-card.
+# Copy filter-5e.svg to /config/www/eheim-5e/filter-5e.svg. Entity IDs assume friendly_name "Aquarium Filter".
+# Optional: add a chip for your heater's power outlet to the chips list at the end.
+type: custom:mod-card
+card:
+  type: vertical-stack
+  cards:
+  - type: picture-elements
+    image: /local/eheim-5e/filter-5e.svg
+    card_mod:
+      style: |
+        ha-card {
+          background: none;
+          border: none;
+          box-shadow: none;
+        }
+    elements:
+    - type: state-label
+      entity: select.aquarium_filter_modus
+      tap_action:
+        action: more-info
+      style:
+        left: 44%
+        top: 8%
+        transform: none
+        font-size: 15px
+        font-weight: 400
+        color: '#8b95a7'
+        white-space: nowrap
+        line-height: '1.1'
+      prefix: 'Modus '
+    - type: state-label
+      entity: sensor.aquarium_filter_durchfluss
+      tap_action:
+        action: more-info
+      style:
+        left: 44%
+        top: 17%
+        transform: none
+        font-size: 44px
+        font-weight: 300
+        color: '#5eead4'
+        white-space: nowrap
+        line-height: '1.1'
+    - type: state-label
+      entity: sensor.aquarium_filter_soll_durchfluss
+      tap_action:
+        action: more-info
+      style:
+        left: 44%
+        top: 37%
+        transform: none
+        font-size: 16px
+        font-weight: 400
+        color: '#c7cfdc'
+        white-space: nowrap
+        line-height: '1.1'
+      prefix: 'Soll '
+    - type: state-label
+      entity: sensor.aquarium_filter_pumpenfrequenz
+      tap_action:
+        action: more-info
+      style:
+        left: 44%
+        top: 47%
+        transform: none
+        font-size: 16px
+        font-weight: 400
+        color: '#c7cfdc'
+        white-space: nowrap
+        line-height: '1.1'
+      prefix: 'Pumpe '
+    - type: state-label
+      entity: sensor.aquarium_filter_soll_pumpenfrequenz
+      tap_action:
+        action: more-info
+      style:
+        left: 44%
+        top: 57%
+        transform: none
+        font-size: 13px
+        font-weight: 400
+        color: '#8b95a7'
+        white-space: nowrap
+        line-height: '1.1'
+      prefix: 'Soll-Frequenz '
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.aquarium_filter_fehler
+        state: OK
+      - condition: state
+        entity: binary_sensor.aquarium_filter_durchfluss_zu_niedrig
+        state_not: 'on'
+      - condition: state
+        entity: binary_sensor.aquarium_filter_pumpensteuerung_verbunden
+        state: 'on'
+      elements:
+      - type: icon
+        icon: mdi:circle
+        entity: sensor.aquarium_filter_fehler
+        tap_action:
+          action: more-info
+        style:
+          left: 21%
+          top: 45.4%
+          color: '#60a5fa'
+          --mdc-icon-size: 18px
+          filter: 'drop-shadow(0 0 6px #60a5fa)'
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: binary_sensor.aquarium_filter_durchfluss_zu_niedrig
+        state: 'on'
+      - condition: state
+        entity: sensor.aquarium_filter_fehler
+        state: OK
+      elements:
+      - type: icon
+        icon: mdi:circle
+        entity: sensor.aquarium_filter_fehler
+        tap_action:
+          action: more-info
+        style:
+          left: 21%
+          top: 45.4%
+          color: '#fbbf24'
+          --mdc-icon-size: 18px
+          filter: 'drop-shadow(0 0 6px #fbbf24)'
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: sensor.aquarium_filter_fehler
+        state_not: OK
+      elements:
+      - type: icon
+        icon: mdi:circle
+        entity: sensor.aquarium_filter_fehler
+        tap_action:
+          action: more-info
+        style:
+          left: 21%
+          top: 45.4%
+          color: '#f87171'
+          --mdc-icon-size: 18px
+          filter: 'drop-shadow(0 0 6px #f87171)'
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: binary_sensor.aquarium_filter_pumpensteuerung_verbunden
+        state: 'off'
+      elements:
+      - type: icon
+        icon: mdi:circle
+        entity: sensor.aquarium_filter_fehler
+        tap_action:
+          action: more-info
+        style:
+          left: 21%
+          top: 45.4%
+          color: '#f87171'
+          --mdc-icon-size: 18px
+          filter: 'drop-shadow(0 0 6px #f87171)'
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: binary_sensor.aquarium_filter_pumpensteuerung_verbunden
+      state: 'off'
+    card:
+      type: custom:mushroom-template-card
+      primary: Keine Verbindung zur Pumpe
+      icon: mdi:lan-disconnect
+      color: red
+      card_mod:
+        style: |
+          ha-card {
+            background: rgba(255,255,255,0.05);
+            border: none;
+            box-shadow: none;
+          }
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: sensor.aquarium_filter_fehler
+      state_not: OK
+    card:
+      type: custom:mushroom-template-card
+      primary: 'Pumpenfehler: {{ states(''sensor.aquarium_filter_fehler'') }}'
+      icon: mdi:alert-circle-outline
+      color: red
+      card_mod:
+        style: |
+          ha-card {
+            background: rgba(255,255,255,0.05);
+            border: none;
+            box-shadow: none;
+          }
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: binary_sensor.aquarium_filter_durchfluss_zu_niedrig
+      state: 'on'
+    card:
+      type: custom:mushroom-template-card
+      primary: Durchfluss zu niedrig ({{ (100 * states('sensor.aquarium_filter_durchfluss') | float(0) / max(states('sensor.aquarium_filter_soll_durchfluss')
+        | float(1), 1)) | round(0) | int }} % vom Soll)
+      icon: mdi:alert-outline
+      color: amber
+      card_mod:
+        style: |
+          ha-card {
+            background: rgba(255,255,255,0.05);
+            border: none;
+            box-shadow: none;
+          }
+  - type: tile
+    entity: select.aquarium_filter_modus
+    name: Modus
+    icon: mdi:tune-variant
+    color: cyan
+    features:
+    - type: select-options
+    features_position: inline
+    card_mod:
+      style: |
+        ha-card {
+          background: rgba(255,255,255,0.05);
+          border: none;
+          box-shadow: none;
+        }
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: select.aquarium_filter_modus
+      state: Bio
+    card:
+      type: grid
+      columns: 2
+      square: false
+      cards:
+      - type: tile
+        entity: select.aquarium_filter_bio_durchfluss_tag
+        name: Tag
+        icon: mdi:weather-sunny
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        features:
+        - type: select-options
+      - type: tile
+        entity: select.aquarium_filter_bio_durchfluss_nacht
+        name: Nacht
+        icon: mdi:weather-night
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        features:
+        - type: select-options
+      - type: tile
+        entity: time.aquarium_filter_bio_tagesbeginn
+        name: Tag ab
+        icon: mdi:clock-outline
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+      - type: tile
+        entity: time.aquarium_filter_bio_nachtbeginn
+        name: Nacht ab
+        icon: mdi:clock-outline
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: select.aquarium_filter_modus
+      state: Konstant
+    card:
+      type: grid
+      columns: 2
+      square: false
+      cards:
+      - type: tile
+        entity: select.aquarium_filter_konstant_durchfluss
+        name: Durchfluss
+        icon: mdi:waves
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        features:
+        - type: select-options
+      - type: tile
+        entity: select.aquarium_filter_durchfluss_maximum
+        name: Maximum
+        icon: mdi:arrow-collapse-up
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        features:
+        - type: select-options
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: select.aquarium_filter_modus
+      state: Puls
+    card:
+      type: grid
+      columns: 2
+      square: false
+      cards:
+      - type: tile
+        entity: select.aquarium_filter_puls_durchfluss_hoch
+        name: Hoch
+        icon: mdi:arrow-up-bold
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        features:
+        - type: select-options
+      - type: tile
+        entity: select.aquarium_filter_puls_durchfluss_niedrig
+        name: Niedrig
+        icon: mdi:arrow-down-bold
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        features:
+        - type: select-options
+      - type: tile
+        entity: number.aquarium_filter_puls_dauer_hoch
+        name: Dauer hoch
+        icon: mdi:timer-outline
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        features:
+        - type: numeric-input
+          style: buttons
+      - type: tile
+        entity: number.aquarium_filter_puls_dauer_niedrig
+        name: Dauer niedrig
+        icon: mdi:timer-outline
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        features:
+        - type: numeric-input
+          style: buttons
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: select.aquarium_filter_modus
+      state: Manuell
+    card:
+      type: grid
+      columns: 2
+      square: false
+      cards:
+      - type: tile
+        entity: button.aquarium_filter_manuell_weniger
+        name: Weniger
+        icon: mdi:minus
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.aquarium_filter_manuell_weniger
+      - type: tile
+        entity: button.aquarium_filter_manuell_mehr
+        name: Mehr
+        icon: mdi:plus
+        color: cyan
+        card_mod:
+          style: |
+            ha-card {
+              background: rgba(255,255,255,0.05);
+              border: none;
+              box-shadow: none;
+            }
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.aquarium_filter_manuell_mehr
+  - type: custom:mini-graph-card
+    name: Durchfluss & Pumpe (48 h)
+    entities:
+    - entity: sensor.aquarium_filter_durchfluss
+      name: Ist
+      color: '#5eead4'
+    - entity: sensor.aquarium_filter_soll_durchfluss
+      name: Soll
+      color: '#7c9cff'
+    - entity: sensor.aquarium_filter_pumpenfrequenz
+      name: Pumpe (Hz)
+      color: '#ffb454'
+      y_axis: secondary
+    hours_to_show: 48
+    points_per_hour: 4
+    line_width: 3
+    animate: true
+    show:
+      fill: fade
+      labels: false
+      labels_secondary: true
+      points: false
+      legend: true
+      name: true
+      icon: false
+      state: false
+    lower_bound: 0
+    lower_bound_secondary: 0
+    upper_bound_secondary: 80
+    card_mod:
+      style: |
+        ha-card {
+          background: none;
+          border: none;
+          box-shadow: none;
+        }
+    height: 110
+  - type: custom:mushroom-chips-card
+    alignment: center
+    card_mod:
+      style: |
+        ha-card {
+          background: none;
+          border: none;
+          box-shadow: none;
+        }
+    chips:
+    - type: template
+      icon: mdi:wrench-clock
+      icon_color: grey
+      content: Wartung in {{ (states('sensor.aquarium_filter_stunden_bis_zur_wartung') | float(0) / 24) | round(0) | int }}
+        d
+      tap_action:
+        action: more-info
+      entity: sensor.aquarium_filter_stunden_bis_zur_wartung
+    - type: template
+      icon: mdi:history
+      icon_color: grey
+      content: '{{ states(''sensor.aquarium_filter_betriebsstunden'') | float(0) | round(0) | int }} h'
+      tap_action:
+        action: more-info
+      entity: sensor.aquarium_filter_betriebsstunden
+    - type: template
+      icon: mdi:wifi
+      icon_color: grey
+      content: '{{ states(''sensor.aquarium_filter_wifi_signal'') }} dBm'
+      tap_action:
+        action: more-info
+      entity: sensor.aquarium_filter_wifi_signal

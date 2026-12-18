@@ -1,0 +1,106 @@
+# Status LED and touch key for eheim-5e.yaml. NOT INCLUDED YET.
+# 2026-12-18 01:38: a first version (this plus GPIO16 driven high, as EHEIM's start-up does) cut the link to the pump
+# for 3.5 min and made the touch key read "pressed" all the time; the outlet kept drawing 15 W. GPIO16 is the prime
+# suspect and is left out here, but this file has not been tested on the filter. Needs `id: pump_error` and
+# `id: pump_low_flow` on the eheim_5e sensors (set in eheim-5e.yaml).
+# ---- Status LED and touch key -------------------------------------------------------------------------------------
+# Pins from EHEIM's own firmware (1.0.32, filter branch of its start-up code): the LED is three PWM channels,
+# red GPIO15, green GPIO13, blue GPIO12, active high, 0-1023 scaled by the brightness setting; the touch key is GPIO14, an input that reads low while touched. EHEIM: solid blue when connected, white flashes
+# after a long press restored the defaults.
+output:
+  - platform: esp8266_pwm
+    id: led_red
+    pin: GPIO15
+    frequency: 1000 Hz
+  - platform: esp8266_pwm
+    id: led_green
+    pin: GPIO13
+    frequency: 1000 Hz
+  - platform: esp8266_pwm
+    id: led_blue
+    pin: GPIO12
+    frequency: 1000 Hz
+
+light:
+  - platform: rgb
+    id: status_led
+    internal: true  # driven by the status logic below; brightness is set with "LED-Helligkeit"
+    red: led_red
+    green: led_green
+    blue: led_blue
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+
+number:
+  - platform: template
+    id: led_brightness
+    name: "LED-Helligkeit"
+    icon: mdi:led-on
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 10
+    initial_value: 100  # EHEIM's sysLED on this filter
+    restore_value: true
+    optimistic: true
+
+globals:
+  - id: led_flash_until  # millis() until which the LED flashes white (defaults restored)
+    type: uint32_t
+    initial_value: "0"
+
+binary_sensor:
+  - platform: gpio
+    id: touch_key
+    name: "Touch-Taste"
+    icon: mdi:gesture-tap
+    pin:
+      number: GPIO14
+      mode: INPUT
+      inverted: true
+    filters:
+      - delayed_on_off: 50ms
+    on_multi_click:
+      - timing:
+          - ON for at least 5s
+        then:
+          - lambda: |-
+              id(pump).reset_settings();
+              id(led_flash_until) = millis() + 3000;
+
+# Colors: blue = all good; yellow = flow below the low-flow limit; red = pump error; blinking red = no answer from the
+# pump; blinking blue = no WiFi (fallback network after a minute); white flashes = defaults restored (long press).
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          static uint8_t phase = 0;
+          static float last[4] = {-1, -1, -1, -1};
+          phase++;
+          const bool slow = (phase / 2) % 2;  // 1 s period
+          float r = 0, g = 0, b = 0;
+          if (millis() < id(led_flash_until)) {
+            if (phase % 2) r = g = b = 1;
+          } else if (!wifi::global_wifi_component->is_connected()) {
+            if (slow) b = 1;
+          } else if (!id(pump).is_connected()) {
+            if (slow) r = 1;
+          } else if (id(pump_error).has_state() && id(pump_error).state != "OK") {
+            r = 1;
+          } else if (id(pump_low_flow).has_state() && id(pump_low_flow).state) {
+            r = 1; g = 0.6;
+          } else {
+            b = 1;
+          }
+          const float level = id(led_brightness).has_state() ? id(led_brightness).state / 100.0f : 1.0f;
+          const bool on = level > 0 && (r > 0 || g > 0 || b > 0);
+          const float now[4] = {on ? r : 0, on ? g : 0, on ? b : 0, level};
+          if (memcmp(now, last, sizeof(now)) == 0)
+            return;
+          memcpy(last, now, sizeof(now));
+          if (!on) {
+            id(status_led).turn_off().set_transition_length(0).perform();
+            return;
+          }
+          id(status_led).turn_on().set_rgb(r, g, b).set_brightness(level).set_transition_length(0).perform();

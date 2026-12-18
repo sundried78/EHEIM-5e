@@ -1,0 +1,96 @@
+# Thermostat for the filter's heater, switching its mains outlet through Home Assistant.
+#
+# The 600T's heater isn't connected to the WiFi chip: it has its own thermostat and mains lead. So this needs
+#   1. a DS18B20 probe in the tank (data line with a 4.7 kOhm pull-up to 3.3 V),
+#   2. the outlet the heater is plugged into, as a switch in HA,
+#   3. "Allow the device to perform Home Assistant actions" enabled for this device in HA.
+# Set the heater's own dial a little above the target (e.g. 27 °C). It stays the upper limit, and it keeps
+# the tank warm on its own if this device, the probe or HA fails.
+
+substitutions:
+  heater_switch: switch.aquarium_heater_outlet  # replace with your outlet's switch entity
+  # UNTESTED. GPIO4/5 carry the head's I2C EEPROM bus in EHEIM's firmware (docs/pins.md), so check the board
+  # for a really free pin before soldering; or put the probe and this package on a separate ESP.
+  temp_probe_pin: GPIO4
+
+one_wire:
+  - platform: gpio
+    pin: ${temp_probe_pin}
+
+sensor:
+  - platform: dallas_temp
+    id: water_temperature
+    name: "Wassertemperatur"
+    update_interval: 30s
+    filters:
+      # Drops the sensor's 85 °C power-on value and broken readings.
+      - filter_out: 85.0
+      - clamp: {min_value: 5, max_value: 40, ignore_out_of_range: true}
+      - timeout: 5min
+
+globals:
+  - id: heat_demand
+    type: bool
+    initial_value: "true"
+  - id: heater_sent  # -1 unknown, 0 off, 1 on
+    type: int
+    initial_value: "-1"
+
+climate:
+  - platform: thermostat
+    id: heater
+    name: "Heizung"
+    sensor: water_temperature
+    min_heating_off_time: 300s
+    min_heating_run_time: 300s
+    min_idle_time: 60s
+    heat_deadband: 0.2
+    heat_overrun: 0.1
+    visual: {min_temperature: 18, max_temperature: 30, temperature_step: 0.5}
+    heat_action:
+      - lambda: id(heat_demand) = true;
+      - script.execute: heater_apply
+    idle_action:
+      - lambda: id(heat_demand) = false;
+      - script.execute: heater_apply
+    default_preset: Normal
+    preset:
+      - name: Normal
+        mode: heat
+        default_target_temperature_low: 25 °C
+
+script:
+  - id: heater_apply
+    mode: restart
+    then:
+      - lambda: |-
+          // No probe reading: leave the outlet on, the heater's own thermostat takes over.
+          // No water moving: off, the heater would only warm the canister.
+          const bool want = !id(pump).is_stalled() && (std::isnan(id(water_temperature).state) || id(heat_demand));
+          if (id(heater_sent) != (want ? 1 : 0) && id(api_server).is_connected()) {
+            id(heater_sent) = want ? 1 : 0;
+            if (want) {
+              id(heater_on).execute();
+            } else {
+              id(heater_off).execute();
+            }
+          }
+  - id: heater_on
+    then:
+      - homeassistant.action:
+          action: switch.turn_on
+          data: {entity_id: "${heater_switch}"}
+  - id: heater_off
+    then:
+      - homeassistant.action:
+          action: switch.turn_off
+          data: {entity_id: "${heater_switch}"}
+
+interval:
+  - interval: 30s
+    then:
+      - script.execute: heater_apply
+  # Repeat now and then, in case the outlet was switched by hand or HA missed a command.
+  - interval: 10min
+    then:
+      - lambda: id(heater_sent) = -1;

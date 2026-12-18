@@ -1,0 +1,16 @@
+# Bench version for a Wemos D1 on USB, with bench/pump_bench.py playing the pump. NEVER flash this into the filter:
+# it writes its log to the pump line.
+packages:
+  filter: !include eheim-5e.yaml
+
+esphome:
+  name: eheim-5e-bench
+  friendly_name: Filter Testboard
+
+logger:
+  level: DEBUG
+
+eheim_5e:
+  debug_serial: true
+  controls:
+    time_id: sntp_time

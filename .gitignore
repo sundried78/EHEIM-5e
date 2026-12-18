@@ -1,0 +1,10 @@
+# Build output and local secrets
+.esphome/
+secrets.yaml
+*.bin
+*.elf
+__pycache__/
+pump_log.txt
+# Machine-specific Claude settings
+.claude/settings.local.json
+CLAUDE.md
