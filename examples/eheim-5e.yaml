@@ -94,6 +94,17 @@ eheim_5e:
     name: "Betriebsstunden"
   service_remaining:
     name: "Stunden bis zur Wartung"
+  # Filter condition from flow per Hz (the pump's service field above doesn't count down)
+  control_reserve:
+    name: "Regelreserve"
+  clean_frequency:
+    name: "Frequenz bei sauberem Filter"
+  cleaning_needed:
+    name: "Reinigung nötig"
+  gas_suspected:
+    name: "Gasverdacht"
+  cleaning_done:
+    name: "Reinigung erledigt"
   connected:
     name: "Pumpensteuerung verbunden"
   running:

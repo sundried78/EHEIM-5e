@@ -30,6 +30,27 @@ Stock can switch the pump link between USB and WLAN, so a GPIO may have to be se
 
 Always: flow, target flow, frequency, mode, error, run time, service hours, low-flow warning.
 
+### Filter condition (instead of service hours)
+
+The pump's own service field stays at 4320 h (6 months) and doesn't count down, and EHEIM's firmware showed nonsense
+from it. The 5e has no flow sensor: the pump controller estimates flow from the motor and speeds up until the
+estimate matches the target. A clogging filter, or gas in the pump head, lowers the flow per revolution, so the pump
+needs more speed for the same flow. `eheim_health.h` turns that into:
+
+| Entity | Meaning |
+|---|---|
+| Regelreserve (%) | how far the pump is from full speed (75 Hz) at the current target, relative to a clean filter. 100 % = clean, 0 % = the target needs full speed or more |
+| Frequenz bei sauberem Filter | what a clean filter needs for the current target |
+| Reinigung nötig | no reserve for 6 h; clears after an hour above 50 % or with the button |
+| Gasverdacht | the condition fell by a third or more within 6 h. Dirt builds up over weeks, gas within hours, and venting or a restart fixes gas at once |
+| Reinigung erledigt (button) | press after cleaning: 30 min to settle, then the first full hour at each flow step becomes its clean reference |
+
+The clean reference is per flow step, because flow per Hz is not constant (EHEIM's table: 400 l/h at about 47 Hz,
+1065 l/h at 75 Hz). Until a step is learned it is scaled from the nearest learned step along a default curve
+(30 Hz + flow / 23.75), and any later hour that holds a target at a lower frequency improves it. Pulse mode changes
+step every few minutes, so it never completes a learning hour. Gas and dirt both lower the flow estimate, so only the
+speed of the change tells them apart. Tests: `tests/test_health.cpp`.
+
 Like stock, it sends `20 01` (probably "pump on") at start and whenever the pump reports that it's off. `start_pump: false`
 turns that off. It asks for the pump type three times but doesn't need an answer.
 

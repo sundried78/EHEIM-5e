@@ -15,6 +15,7 @@ static const char *const TAG = "eheim_5e";
 static constexpr uint32_t LINK_TIMEOUT_MS = 30000;
 static constexpr uint32_t START_INTERVAL_MS = 10000;
 static constexpr uint8_t MAX_TYPE_REQUESTS = 3;
+static constexpr uint32_t HEALTH_PREF_KEY = 0x5E600703;
 
 // The 5e 600T is sold as type 2178, but reports 78 over its websocket (like the 700 / 3e type 2078).
 static bool is_supported(uint16_t type) { return type == 2078 || type == 2178; }
@@ -40,6 +41,14 @@ void Eheim5e::setup() {
 #endif
   if (this->connected_binary_sensor_ != nullptr)
     this->connected_binary_sensor_->publish_initial_state(false);
+  this->health_pref_ = global_preferences->make_preference<proto::HealthReference>(HEALTH_PREF_KEY, true);
+  proto::HealthReference ref;
+  if (this->health_pref_.load(&ref))
+    this->health_.set_reference(ref);
+  for (auto *b : {this->cleaning_needed_binary_sensor_, this->gas_suspected_binary_sensor_}) {
+    if (b != nullptr)
+      b->publish_initial_state(false);
+  }
 #ifdef USE_EHEIM_5E_CONTROLS
   this->setup_controls_();
 #endif
@@ -53,6 +62,8 @@ void Eheim5e::dump_config() {
   ESP_LOGCONFIG(TAG, "  Controls: not compiled in (read-only)");
 #endif
   ESP_LOGCONFIG(TAG, "  Start pump: %s", YESNO(this->start_pump_));
+  ESP_LOGCONFIG(TAG, "  Clean filter: %.1f Hz for 400 l/h%s", this->health_.clean_frequency(0),
+                (this->health_.reference().learned & 1) ? " (learned)" : " (default)");
 #ifdef USE_EHEIM_5E_DEBUG_SERIAL
   ESP_LOGW(TAG, "  Debug text goes out on the pump line: for a bench board only, never in the filter");
 #endif
@@ -115,8 +126,10 @@ void Eheim5e::handle_link_lost_() {
   ESP_LOGW(TAG, "No data from the pump controller for %u s", (unsigned) (LINK_TIMEOUT_MS / 1000));
   this->link_up_ = false;
   this->low_flow_pending_ = false;
+  this->health_.pause();
   for (auto *s : {this->flow_sensor_, this->flow_target_sensor_, this->frequency_sensor_,
-                  this->frequency_target_sensor_, this->current_raw_sensor_, this->mode_raw_sensor_}) {
+                  this->frequency_target_sensor_, this->current_raw_sensor_, this->mode_raw_sensor_,
+                  this->control_reserve_sensor_}) {
     if (s != nullptr)
       s->publish_state(NAN);
   }
@@ -201,6 +214,7 @@ void Eheim5e::handle_data_(const proto::PumpData &d) {
 #endif
   this->publish_error_(error == proto::PumpError::NONE && this->rejected_ ? "Befehl nicht übernommen" : error_text(error));
   this->update_low_flow_(d);
+  this->update_health_(d);
 }
 
 void Eheim5e::update_low_flow_(const proto::PumpData &d) {
@@ -219,6 +233,46 @@ void Eheim5e::update_low_flow_(const proto::PumpData &d) {
   }
   if (millis() - this->low_flow_since_ >= this->low_flow_delay_)
     this->low_flow_binary_sensor_->publish_state(true);
+}
+
+// Only while the pump runs normally: on, no error, not in its start-up phase (mode 0x2001 / 0x6001).
+void Eheim5e::update_health_(const proto::PumpData &d) {
+  const float target = proto::target_flow(d.step);
+  if (d.pump_on != 0 && (d.mode & 0xFF00) == 0 && d.frequency > 0 && d.flow_raw > 0 && target > 0) {
+    if (this->health_.add(millis(), proto::measured_flow(d), d.frequency / 100.0f, d.step, target)) {
+      this->health_pref_.save(&this->health_.reference());
+      ESP_LOGI(TAG, "Clean filter: learned %.1f Hz for %.0f l/h", this->health_.clean_frequency(d.step), target);
+    }
+  } else {
+    this->health_.pause();
+  }
+  this->publish_health_(d.step);
+}
+
+void Eheim5e::publish_health_(uint8_t step) {
+  if (this->control_reserve_sensor_ != nullptr)
+    this->control_reserve_sensor_->publish_state(this->health_.reserve(step));
+  if (this->clean_frequency_sensor_ != nullptr) {
+    const float clean = this->health_.clean_frequency(step);
+    if (!this->clean_frequency_sensor_->has_state() || this->clean_frequency_sensor_->state != clean)
+      this->clean_frequency_sensor_->publish_state(clean);
+  }
+  if (this->cleaning_needed_binary_sensor_ != nullptr)
+    this->cleaning_needed_binary_sensor_->publish_state(this->health_.cleaning_needed());
+  if (this->gas_suspected_binary_sensor_ != nullptr)
+    this->gas_suspected_binary_sensor_->publish_state(this->health_.gas_suspected());
+}
+
+void Eheim5e::filter_cleaned() {
+  ESP_LOGI(TAG, "Filter cleaned: relearning the clean frequencies (30 min to settle, then a full hour per step)");
+  this->health_.cleaned(millis());
+  this->health_pref_.save(&this->health_.reference());
+  if (this->control_reserve_sensor_ != nullptr)
+    this->control_reserve_sensor_->publish_state(NAN);
+  for (auto *b : {this->cleaning_needed_binary_sensor_, this->gas_suspected_binary_sensor_}) {
+    if (b != nullptr)
+      b->publish_state(false);
+  }
 }
 
 #ifdef USE_EHEIM_5E_CONTROLS

@@ -2,6 +2,7 @@
 # Needs (HACS): card-mod (also provides custom:mod-card), Mushroom, mini-graph-card.
 # Copy filter-5e.svg to /config/www/eheim-5e/filter-5e.svg. Entity IDs assume friendly_name "Aquarium Filter".
 # Optional: add a chip for your heater's power outlet to the chips list at the end.
+# "Gereinigt" asks for confirmation, then relearns the clean-filter reference (see components/eheim_5e/eheim_health.h).
 type: custom:mod-card
 card:
   type: vertical-stack
@@ -9,12 +10,7 @@ card:
   - type: picture-elements
     image: /local/eheim-5e/filter-5e.svg
     card_mod:
-      style: |
-        ha-card {
-          background: none;
-          border: none;
-          box-shadow: none;
-        }
+      style: "ha-card {\n  background: none;\n  border: none;\n  box-shadow: none;\n}\n"
     elements:
     - type: state-label
       entity: select.aquarium_filter_modus
@@ -72,7 +68,7 @@ card:
         line-height: '1.1'
       prefix: 'Pumpe '
     - type: state-label
-      entity: sensor.aquarium_filter_soll_pumpenfrequenz
+      entity: sensor.aquarium_filter_regelreserve
       tap_action:
         action: more-info
       style:
@@ -84,7 +80,7 @@ card:
         color: '#8b95a7'
         white-space: nowrap
         line-height: '1.1'
-      prefix: 'Soll-Frequenz '
+      prefix: 'Regelreserve '
     - type: conditional
       conditions:
       - condition: state
@@ -96,6 +92,12 @@ card:
       - condition: state
         entity: binary_sensor.aquarium_filter_pumpensteuerung_verbunden
         state: 'on'
+      - condition: state
+        entity: binary_sensor.aquarium_filter_reinigung_notig
+        state_not: 'on'
+      - condition: state
+        entity: binary_sensor.aquarium_filter_gasverdacht
+        state_not: 'on'
       elements:
       - type: icon
         icon: mdi:circle
@@ -112,6 +114,46 @@ card:
       conditions:
       - condition: state
         entity: binary_sensor.aquarium_filter_durchfluss_zu_niedrig
+        state: 'on'
+      - condition: state
+        entity: sensor.aquarium_filter_fehler
+        state: OK
+      elements:
+      - type: icon
+        icon: mdi:circle
+        entity: sensor.aquarium_filter_fehler
+        tap_action:
+          action: more-info
+        style:
+          left: 21%
+          top: 45.4%
+          color: '#fbbf24'
+          --mdc-icon-size: 18px
+          filter: 'drop-shadow(0 0 6px #fbbf24)'
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: binary_sensor.aquarium_filter_reinigung_notig
+        state: 'on'
+      - condition: state
+        entity: sensor.aquarium_filter_fehler
+        state: OK
+      elements:
+      - type: icon
+        icon: mdi:circle
+        entity: sensor.aquarium_filter_fehler
+        tap_action:
+          action: more-info
+        style:
+          left: 21%
+          top: 45.4%
+          color: '#fbbf24'
+          --mdc-icon-size: 18px
+          filter: 'drop-shadow(0 0 6px #fbbf24)'
+    - type: conditional
+      conditions:
+      - condition: state
+        entity: binary_sensor.aquarium_filter_gasverdacht
         state: 'on'
       - condition: state
         entity: sensor.aquarium_filter_fehler
@@ -173,12 +215,7 @@ card:
       icon: mdi:lan-disconnect
       color: red
       card_mod:
-        style: |
-          ha-card {
-            background: rgba(255,255,255,0.05);
-            border: none;
-            box-shadow: none;
-          }
+        style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
   - type: conditional
     conditions:
     - condition: state
@@ -190,12 +227,7 @@ card:
       icon: mdi:alert-circle-outline
       color: red
       card_mod:
-        style: |
-          ha-card {
-            background: rgba(255,255,255,0.05);
-            border: none;
-            box-shadow: none;
-          }
+        style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
   - type: conditional
     conditions:
     - condition: state
@@ -208,12 +240,31 @@ card:
       icon: mdi:alert-outline
       color: amber
       card_mod:
-        style: |
-          ha-card {
-            background: rgba(255,255,255,0.05);
-            border: none;
-            box-shadow: none;
-          }
+        style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: binary_sensor.aquarium_filter_reinigung_notig
+      state: 'on'
+    card:
+      type: custom:mushroom-template-card
+      primary: 'Reinigung nötig: Pumpe läuft seit Stunden am Anschlag'
+      icon: mdi:air-filter
+      color: amber
+      card_mod:
+        style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
+  - type: conditional
+    conditions:
+    - condition: state
+      entity: binary_sensor.aquarium_filter_gasverdacht
+      state: 'on'
+    card:
+      type: custom:mushroom-template-card
+      primary: 'Gasverdacht: Förderleistung plötzlich gefallen, Pumpenkopf entlüften'
+      icon: mdi:chart-bubble
+      color: amber
+      card_mod:
+        style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
   - type: tile
     entity: select.aquarium_filter_modus
     name: Modus
@@ -223,12 +274,7 @@ card:
     - type: select-options
     features_position: inline
     card_mod:
-      style: |
-        ha-card {
-          background: rgba(255,255,255,0.05);
-          border: none;
-          box-shadow: none;
-        }
+      style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
   - type: conditional
     conditions:
     - condition: state
@@ -245,12 +291,7 @@ card:
         icon: mdi:weather-sunny
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         features:
         - type: select-options
       - type: tile
@@ -259,12 +300,7 @@ card:
         icon: mdi:weather-night
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         features:
         - type: select-options
       - type: tile
@@ -273,24 +309,14 @@ card:
         icon: mdi:clock-outline
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
       - type: tile
         entity: time.aquarium_filter_bio_nachtbeginn
         name: Nacht ab
         icon: mdi:clock-outline
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
   - type: conditional
     conditions:
     - condition: state
@@ -307,12 +333,7 @@ card:
         icon: mdi:waves
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         features:
         - type: select-options
       - type: tile
@@ -321,12 +342,7 @@ card:
         icon: mdi:arrow-collapse-up
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         features:
         - type: select-options
   - type: conditional
@@ -345,12 +361,7 @@ card:
         icon: mdi:arrow-up-bold
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         features:
         - type: select-options
       - type: tile
@@ -359,12 +370,7 @@ card:
         icon: mdi:arrow-down-bold
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         features:
         - type: select-options
       - type: tile
@@ -373,12 +379,7 @@ card:
         icon: mdi:timer-outline
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         features:
         - type: numeric-input
           style: buttons
@@ -388,12 +389,7 @@ card:
         icon: mdi:timer-outline
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         features:
         - type: numeric-input
           style: buttons
@@ -413,12 +409,7 @@ card:
         icon: mdi:minus
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         tap_action:
           action: perform-action
           perform_action: button.press
@@ -430,12 +421,7 @@ card:
         icon: mdi:plus
         color: cyan
         card_mod:
-          style: |
-            ha-card {
-              background: rgba(255,255,255,0.05);
-              border: none;
-              box-shadow: none;
-            }
+          style: "ha-card {\n  background: rgba(255,255,255,0.05);\n  border: none;\n  box-shadow: none;\n}\n"
         tap_action:
           action: perform-action
           perform_action: button.press
@@ -471,31 +457,35 @@ card:
     lower_bound_secondary: 0
     upper_bound_secondary: 80
     card_mod:
-      style: |
-        ha-card {
-          background: none;
-          border: none;
-          box-shadow: none;
-        }
+      style: "ha-card {\n  background: none;\n  border: none;\n  box-shadow: none;\n}\n"
     height: 110
   - type: custom:mushroom-chips-card
     alignment: center
     card_mod:
-      style: |
-        ha-card {
-          background: none;
-          border: none;
-          box-shadow: none;
-        }
+      style: "ha-card {\n  background: none;\n  border: none;\n  box-shadow: none;\n}\n"
     chips:
     - type: template
-      icon: mdi:wrench-clock
-      icon_color: grey
-      content: Wartung in {{ (states('sensor.aquarium_filter_stunden_bis_zur_wartung') | float(0) / 24) | round(0) | int }}
-        d
+      icon: mdi:gauge
+      icon_color: '{% set r = states(''sensor.aquarium_filter_regelreserve'') | float(-1) %}{{ ''green'' if r >= 50 else ''amber''
+        if r >= 15 else ''red'' if r >= 0 else ''grey'' }}'
+      content: '{% set r = states(''sensor.aquarium_filter_regelreserve'') %}Reserve {{ (r | float(0) | round(0) | int ~ ''
+        %'') if is_number(r) else ''–'' }}'
       tap_action:
         action: more-info
-      entity: sensor.aquarium_filter_stunden_bis_zur_wartung
+      entity: sensor.aquarium_filter_regelreserve
+    - type: template
+      icon: mdi:broom
+      icon_color: grey
+      content: Gereinigt
+      tap_action:
+        action: perform-action
+        perform_action: button.press
+        target:
+          entity_id: button.aquarium_filter_reinigung_erledigt
+        confirmation:
+          text: Filter gereinigt? Die Referenz für den sauberen Filter wird neu gelernt (30 min Einlaufzeit, dann je Durchflussstufe
+            eine Stunde).
+      entity: button.aquarium_filter_reinigung_erledigt
     - type: template
       icon: mdi:history
       icon_color: grey

@@ -1,21 +1,22 @@
 #pragma once
 
+#include "eheim_health.h"
 #include "eheim_protocol.h"
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
+#include "esphome/core/preferences.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
+#include "esphome/components/button/button.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/uart/uart.h"
 
 #ifdef USE_EHEIM_5E_CONTROLS
 #include "eheim_control.h"
-#include "esphome/components/button/button.h"
 #include "esphome/components/datetime/time_entity.h"
 #include "esphome/components/number/number.h"
 #include "esphome/components/select/select.h"
 #include "esphome/components/time/real_time_clock.h"
-#include "esphome/core/preferences.h"
 #endif
 
 namespace esphome::eheim_5e {
@@ -37,6 +38,8 @@ class Eheim5e : public PollingComponent, public uart::UARTDevice {
   void set_low_flow_delay(uint32_t ms) { this->low_flow_delay_ = ms; }
 
   void set_start_pump(bool start) { this->start_pump_ = start; }
+  // The filter was cleaned: learn a new clean reference (see eheim_health.h).
+  void filter_cleaned();
 #ifdef USE_EHEIM_5E_DEBUG_SERIAL
   static void write_log(void *self, uint8_t level, const char *tag, const char *message, size_t len);
 #endif
@@ -53,9 +56,13 @@ class Eheim5e : public PollingComponent, public uart::UARTDevice {
   SUB_SENSOR(mode_raw)
   SUB_SENSOR(run_time)
   SUB_SENSOR(service_remaining)
+  SUB_SENSOR(control_reserve)
+  SUB_SENSOR(clean_frequency)
   SUB_BINARY_SENSOR(connected)
   SUB_BINARY_SENSOR(running)
   SUB_BINARY_SENSOR(low_flow)
+  SUB_BINARY_SENSOR(cleaning_needed)
+  SUB_BINARY_SENSOR(gas_suspected)
   SUB_TEXT_SENSOR(error)
   SUB_TEXT_SENSOR(pump_type)
   SUB_TEXT_SENSOR(pump_firmware)
@@ -102,9 +109,13 @@ class Eheim5e : public PollingComponent, public uart::UARTDevice {
   void handle_data_(const proto::PumpData &d);
   void handle_link_lost_();
   void update_low_flow_(const proto::PumpData &d);
+  void update_health_(const proto::PumpData &d);
+  void publish_health_(uint8_t step);
   void publish_error_(const char *text);
 
   proto::FrameParser parser_;
+  proto::Health health_;
+  ESPPreferenceObject health_pref_;
   uint32_t last_data_{0};
   uint32_t low_flow_since_{0};
   uint32_t low_flow_delay_{600000};
@@ -159,6 +170,14 @@ class SettingTime : public datetime::TimeEntity, public Parented<Eheim5e> {
   proto::Setting setting_;
 };
 
+#endif
+
+class CleanedButton : public button::Button, public Parented<Eheim5e> {
+ protected:
+  void press_action() override { this->parent_->filter_cleaned(); }
+};
+
+#ifdef USE_EHEIM_5E_CONTROLS
 class KeyButton : public button::Button, public Parented<Eheim5e> {
  public:
   explicit KeyButton(uint8_t key) : key_(key) {}

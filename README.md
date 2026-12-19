@@ -15,6 +15,7 @@ the same serial protocol as EHEIM's own firmware. Includes a dashboard card.
 |---|---|
 | Flow, target flow, pump frequency, mode, errors, run hours, service hours | working in a real filter |
 | Low-flow warning (e.g. air or gas in the pump) | working |
+| Filter condition: control reserve, cleaning needed, gas suspected (replaces the pump's service hours, which don't count down) | new 2026-12-19, see the component README |
 | Modes: constant, bio (free day/night times), pulse, manual; min/max flow | in use; mode commands follow EHEIM's 3e protocol, see the component README |
 | Fallback WiFi network if the home WiFi can't be reached | built in |
 | Status LED and touch key | pins known (`docs/pins.md`), code parked and untested |
@@ -43,7 +44,7 @@ enable controls.
 
 `card/filter-card.yaml` with `card/filter-5e.svg` (copy it to `/config/www/eheim-5e/`): an illustration with live flow,
 target and pump speed, a status dot (blue OK, amber low flow, red fault), warnings, the mode with only its settings,
-a 48 h graph and service info. Needs card-mod, Mushroom and mini-graph-card from HACS. Labels are German for now.
+a 48 h graph, the control reserve and a "Gereinigt" button (asks first). Needs card-mod, Mushroom and mini-graph-card from HACS. Labels are German for now.
 
 ## Repository
 

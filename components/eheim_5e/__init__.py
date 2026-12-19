@@ -26,6 +26,7 @@ from esphome.const import (
     ENTITY_CATEGORY_CONFIG,
     ENTITY_CATEGORY_DIAGNOSTIC,
     STATE_CLASS_MEASUREMENT,
+    UNIT_PERCENT,
     UNIT_HERTZ,
     UNIT_HOUR,
     UNIT_SECOND,
@@ -42,6 +43,7 @@ AUTO_LOAD = [
     "text_sensor",
 ]
 
+CONF_CLEANING_DONE = "cleaning_done"
 CONF_CONTROLS = "controls"
 CONF_DEBUG_SERIAL = "debug_serial"
 CONF_LOW_FLOW_DELAY = "low_flow_delay"
@@ -55,6 +57,7 @@ SettingSelect = ns.class_("SettingSelect", select.Select)
 SettingNumber = ns.class_("SettingNumber", number.Number)
 SettingTime = ns.class_("SettingTime", datetime.TimeEntity)
 KeyButton = ns.class_("KeyButton", button.Button)
+CleanedButton = ns.class_("CleanedButton", button.Button)
 Setting = cg.global_ns.namespace("eheim_protocol").enum("Setting")
 
 # l/h per step 0..14, same table as FLOW_2078 in eheim_protocol.h
@@ -102,7 +105,22 @@ SENSORS = {
     "current_raw": _raw(),
     "mode_raw": _raw(),
     "run_time": _hours(),
+    # The pump's own field. On the filter tested it stays at 4320 (6 months), so it isn't a countdown.
     "service_remaining": _hours(),
+    # Filter condition from flow per Hz, see eheim_health.h
+    "control_reserve": sensor.sensor_schema(
+        unit_of_measurement=UNIT_PERCENT,
+        accuracy_decimals=0,
+        state_class=STATE_CLASS_MEASUREMENT,
+        icon="mdi:gauge",
+    ),
+    # Frequency a clean filter needs for the current target (learned per step)
+    "clean_frequency": sensor.sensor_schema(
+        unit_of_measurement=UNIT_HERTZ,
+        accuracy_decimals=1,
+        device_class=DEVICE_CLASS_FREQUENCY,
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+    ),
 }
 BINARY_SENSORS = {
     "connected": binary_sensor.binary_sensor_schema(
@@ -111,6 +129,12 @@ BINARY_SENSORS = {
     ),
     "running": binary_sensor.binary_sensor_schema(device_class=DEVICE_CLASS_RUNNING),
     "low_flow": binary_sensor.binary_sensor_schema(device_class=DEVICE_CLASS_PROBLEM),
+    "cleaning_needed": binary_sensor.binary_sensor_schema(
+        device_class=DEVICE_CLASS_PROBLEM, icon="mdi:air-filter"
+    ),
+    "gas_suspected": binary_sensor.binary_sensor_schema(
+        device_class=DEVICE_CLASS_PROBLEM, icon="mdi:chart-bubble"
+    ),
 }
 TEXT_SENSORS = {
     "error": text_sensor.text_sensor_schema(),
@@ -202,6 +226,9 @@ CONFIG_SCHEMA = (
                 CONF_LOW_FLOW_DELAY, default="10min"
             ): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_CONTROLS): CONTROLS_SCHEMA,
+            cv.Optional(CONF_CLEANING_DONE): button.button_schema(
+                CleanedButton, icon="mdi:broom"
+            ),
             # Like stock: send "pump on" at start and whenever the pump reports that it is off
             cv.Optional(CONF_START_PUMP, default=True): cv.boolean,
             # Bench board only: mixes the log into the pump line
@@ -245,6 +272,9 @@ async def to_code(config):
                 cg.add(getattr(var, f"set_{key}_{kind}")(entity))
 
     cg.add(var.set_start_pump(config[CONF_START_PUMP]))
+    if cleaned := config.get(CONF_CLEANING_DONE):
+        entity = await button.new_button(cleaned)
+        await cg.register_parented(entity, var)
     if config[CONF_DEBUG_SERIAL]:
         cg.add_define("USE_EHEIM_5E_DEBUG_SERIAL")
         logger.request_log_listener()
